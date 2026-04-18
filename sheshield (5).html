@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>SheShield – Women Safety Heatmap</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;700;800&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --pink: #D4537E; --pink-light: #FBEAF0; --pink-mid: #ED93B1;
+    --danger: #E24B4A; --warn: #EF9F27; --safe: #1D9E75;
+    --bg: #ffffff; --bg2: #f5f4f0; --border: rgba(0,0,0,0.12);
+    --txt: #1a1a1a; --txt2: #666660;
+    --radius-md: 8px; --radius-lg: 12px;
+  }
+  body { font-family: 'DM Sans', sans-serif; background: #f0ede8; min-height: 100vh; display: flex; justify-content: center; align-items: flex-start; padding: 2rem 1rem; }
+  .app { background: var(--bg); border-radius: 20px; width: 100%; max-width: 480px; overflow: hidden; box-shadow: 0 8px 40px rgba(0,0,0,0.12); }
+
+  /* HEADER */
+  .header { background: linear-gradient(135deg, #2d1b2e 0%, #1a1220 100%); padding: 1.5rem 1.25rem 1rem; text-align: center; position: relative; }
+  .header::after { content: ''; position: absolute; bottom: 0; left: 0; right: 0; height: 1px; background: rgba(212,83,126,0.3); }
+  .logo { font-family: 'Syne', sans-serif; font-size: 30px; font-weight: 800; color: #fff; letter-spacing: -1px; }
+  .logo strong { color: var(--pink); }
+  .tagline { font-size: 11px; color: rgba(255,255,255,0.4); letter-spacing: 2.5px; text-transform: uppercase; margin-top: 3px; }
+  .sdg-badge { display: inline-block; margin-top: 10px; background: rgba(212,83,126,0.15); border: 1px solid rgba(212,83,126,0.35); border-radius: 20px; padding: 4px 14px; font-size: 11px; color: var(--pink-mid); font-weight: 500; }
+
+  /* TABS */
+  .tabs { display: flex; background: var(--bg2); border-bottom: 0.5px solid var(--border); }
+  .tab { flex: 1; padding: 12px 8px; font-size: 13px; font-weight: 500; cursor: pointer; color: var(--txt2); text-align: center; border: none; background: none; transition: all 0.15s; border-bottom: 2px solid transparent; font-family: 'DM Sans', sans-serif; }
+  .tab.active { color: var(--pink); border-bottom-color: var(--pink); background: var(--bg); }
+  .tab:hover:not(.active) { color: var(--txt); }
+
+  /* PANELS */
+  .panel { display: none; padding: 1.25rem; }
+  .panel.active { display: block; }
+
+  /* STATS */
+  .stats-row { display: grid; grid-template-columns: repeat(3,1fr); gap: 8px; margin-bottom: 14px; }
+  .stat { background: var(--bg2); border-radius: var(--radius-md); padding: 10px 8px; text-align: center; }
+  .stat-num { font-family: 'Syne', sans-serif; font-size: 22px; font-weight: 700; color: var(--txt); }
+  .stat-lbl { font-size: 10px; color: var(--txt2); margin-top: 2px; text-transform: uppercase; letter-spacing: 0.5px; }
+
+  /* MAP */
+  .map-wrap { position: relative; border-radius: var(--radius-lg); overflow: hidden; height: 300px; border: 0.5px solid var(--border); }
+  #realMap { width: 100%; height: 100%; }
+  .map-label { position: absolute; top: 10px; left: 46px; font-size: 11px; color: #333; z-index: 999; font-family: 'DM Sans', sans-serif; pointer-events: none; background: rgba(255,255,255,0.82); padding: 3px 10px; border-radius: 20px; }
+  .legend { display: flex; gap: 14px; margin-top: 10px; padding: 8px 12px; background: var(--bg2); border-radius: var(--radius-md); align-items: center; flex-wrap: wrap; }
+  .legend span { font-size: 12px; color: var(--txt2); display: flex; align-items: center; gap: 5px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+
+  /* REPORT FORM */
+  .section-title { font-family: 'Syne', sans-serif; font-size: 16px; font-weight: 700; color: var(--txt); margin-bottom: 1rem; }
+  .field-group { margin-bottom: 14px; }
+  .field-label { font-size: 12px; color: var(--txt2); margin-bottom: 5px; display: block; font-weight: 500; text-transform: uppercase; letter-spacing: 0.5px; }
+  input[type=text], select, textarea {
+    width: 100%; border: 0.5px solid var(--border); border-radius: var(--radius-md);
+    padding: 10px 12px; font-size: 14px; background: var(--bg); color: var(--txt);
+    font-family: 'DM Sans', sans-serif; outline: none; transition: border-color 0.15s;
+  }
+  input[type=text]:focus, select:focus, textarea:focus { border-color: var(--pink); }
+  textarea { resize: none; height: 76px; line-height: 1.5; }
+  .severity-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 8px; }
+  .sev-btn {
+    padding: 10px; border-radius: var(--radius-md); border: 1.5px solid transparent;
+    font-size: 13px; font-weight: 500; cursor: pointer; text-align: center;
+    background: var(--bg2); color: var(--txt2); transition: all 0.15s; font-family: 'DM Sans', sans-serif;
+  }
+  .sev-btn.low  { border-color: #1D9E75; } .sev-btn.low.sel  { background: #1D9E75; color: #fff; }
+  .sev-btn.med  { border-color: #EF9F27; } .sev-btn.med.sel  { background: #EF9F27; color: #fff; }
+  .sev-btn.high { border-color: #E24B4A; } .sev-btn.high.sel { background: #E24B4A; color: #fff; }
+  .submit-btn {
+    width: 100%; padding: 13px; background: var(--pink); color: #fff; border: none;
+    border-radius: var(--radius-md); font-family: 'Syne', sans-serif; font-size: 15px;
+    font-weight: 700; cursor: pointer; margin-top: 10px; transition: opacity 0.2s; letter-spacing: 0.3px;
+  }
+  .submit-btn:hover { opacity: 0.88; }
+  .success-msg {
+    display: none; text-align: center; padding: 14px; background: #EAF3DE;
+    border-radius: var(--radius-md); color: #3B6D11; font-size: 14px; margin-top: 10px; line-height: 1.5;
+  }
+
+  /* SOS */
+  .sos-wrap { text-align: center; padding: 1rem 0 1.5rem; }
+  .sos-ring {
+    width: 170px; height: 170px; border-radius: 50%; background: #FCEBEB;
+    border: 3px solid #F09595; display: flex; align-items: center; justify-content: center;
+    margin: 0 auto 1.5rem; position: relative;
+  }
+  .sos-ring::before {
+    content: ''; position: absolute; width: 195px; height: 195px; border-radius: 50%;
+    border: 1.5px solid #F7C1C1; animation: pulse 2s infinite;
+  }
+  .sos-ring::after {
+    content: ''; position: absolute; width: 218px; height: 218px; border-radius: 50%;
+    border: 1px solid rgba(242,145,145,0.3); animation: pulse 2s 0.4s infinite;
+  }
+  @keyframes pulse { 0%,100%{transform:scale(1);opacity:.7} 50%{transform:scale(1.05);opacity:.15} }
+  .sos-btn {
+    width: 128px; height: 128px; border-radius: 50%; background: var(--danger);
+    border: none; color: #fff; font-family: 'Syne', sans-serif; font-size: 26px;
+    font-weight: 800; cursor: pointer; transition: transform 0.1s, background 0.15s;
+    box-shadow: 0 4px 20px rgba(226,75,74,0.4);
+  }
+  .sos-btn:active { transform: scale(0.93); }
+  .sos-tagline { font-size: 13px; color: var(--txt2); margin-bottom: 1.5rem; line-height: 1.5; padding: 0 1rem; }
+  .contacts-title { font-family: 'Syne', sans-serif; font-size: 14px; font-weight: 700; color: var(--txt); margin-bottom: 10px; text-align: left; }
+  .contacts { display: grid; gap: 8px; }
+  .contact-card {
+    background: var(--bg2); border: 0.5px solid var(--border);
+    border-radius: var(--radius-md); padding: 10px 14px;
+    display: flex; align-items: center; gap: 12px;
+  }
+  .contact-avatar {
+    width: 38px; height: 38px; border-radius: 50%; background: var(--pink-light);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13px; font-weight: 700; color: var(--pink);
+    font-family: 'Syne', sans-serif; flex-shrink: 0;
+  }
+  .contact-name { font-size: 14px; font-weight: 500; color: var(--txt); }
+  .contact-role { font-size: 11px; color: var(--txt2); margin-top: 1px; }
+  .call-btn {
+    margin-left: auto; background: var(--safe); color: #fff; border: none;
+    border-radius: var(--radius-md); padding: 6px 14px; font-size: 12px;
+    font-weight: 500; cursor: pointer; font-family: 'DM Sans', sans-serif;
+    white-space: nowrap; transition: opacity 0.15s;
+  }
+  .call-btn:hover { opacity: 0.85; }
+  .call-btn.police { background: var(--danger); }
+
+  /* TOAST */
+  .alert-toast {
+    display: none; position: fixed; top: 20px; left: 50%; transform: translateX(-50%);
+    background: var(--danger); color: #fff; padding: 12px 24px;
+    border-radius: var(--radius-md); font-size: 14px; font-weight: 500;
+    z-index: 9999; white-space: nowrap; box-shadow: 0 4px 20px rgba(226,75,74,0.4);
+    font-family: 'DM Sans', sans-serif;
+  }
+
+  /* ===== CALL OVERLAY ===== */
+  .call-overlay {
+    display: none;
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.55);
+    z-index: 10000;
+    align-items: center; justify-content: center;
+  }
+  .call-overlay.show { display: flex; }
+  .call-card {
+    background: linear-gradient(160deg, #1c1230 0%, #2d1b2e 100%);
+    border-radius: 24px;
+    width: 300px;
+    padding: 36px 24px 28px;
+    text-align: center;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+    animation: slideUp 0.3s ease;
+  }
+  @keyframes slideUp { from{transform:translateY(30px);opacity:0} to{transform:translateY(0);opacity:1} }
+  .call-status { font-size: 12px; letter-spacing: 2px; text-transform: uppercase; color: rgba(255,255,255,0.4); margin-bottom: 10px; font-family: 'DM Sans', sans-serif; }
+  .call-name { font-family: 'Syne', sans-serif; font-size: 26px; font-weight: 800; color: #fff; margin-bottom: 4px; }
+  .call-number { font-size: 13px; color: rgba(255,255,255,0.45); margin-bottom: 32px; }
+  .call-avatar-ring {
+    width: 90px; height: 90px; border-radius: 50%;
+    border: 3px solid rgba(212,83,126,0.5);
+    display: flex; align-items: center; justify-content: center;
+    margin: 0 auto 32px;
+    position: relative;
+    background: rgba(212,83,126,0.12);
+    animation: ringPulse 1.5s infinite;
+  }
+  @keyframes ringPulse {
+    0%,100%{box-shadow:0 0 0 0 rgba(212,83,126,0.4)}
+    50%{box-shadow:0 0 0 16px rgba(212,83,126,0)}
+  }
+  .call-avatar-inner {
+    font-family: 'Syne', sans-serif; font-size: 28px; font-weight: 800; color: var(--pink);
+  }
+  .call-timer { font-size: 13px; color: rgba(255,255,255,0.35); margin-bottom: 36px; letter-spacing: 1px; }
+  .call-actions { display: flex; justify-content: center; gap: 28px; }
+  .call-action-btn {
+    width: 60px; height: 60px; border-radius: 50%; border: none; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 4px; font-size: 10px; font-family: 'DM Sans', sans-serif; color: #fff;
+    transition: transform 0.1s, opacity 0.15s; font-weight: 500;
+  }
+  .call-action-btn:active { transform: scale(0.9); }
+  .call-action-btn.mute { background: rgba(255,255,255,0.15); }
+  .call-action-btn.speaker { background: rgba(255,255,255,0.15); }
+  .call-action-btn.end { background: #E24B4A; width: 68px; height: 68px; font-size: 11px; }
+  .call-action-icon { font-size: 22px; line-height: 1; }
+  .call-connecting-dots::after {
+    content: '';
+    animation: dots 1.5s infinite;
+  }
+  @keyframes dots {
+    0%{content:''}
+    33%{content:'.'}
+    66%{content:'..'}
+    100%{content:'...'}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- HEADER -->
+  <div class="header">
+    <div class="logo"><strong>She</strong>Shield</div>
+    <div class="tagline">Women Safety Heatmap</div>
+    <div class="sdg-badge">SDG 10 · Gender Equality</div>
+  </div>
+
+  <!-- TABS -->
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('map')">Heatmap</button>
+    <button class="tab" onclick="switchTab('report')">Report Zone</button>
+    <button class="tab" onclick="switchTab('sos')">SOS</button>
+  </div>
+
+  <!-- MAP PANEL -->
+  <div id="tab-map" class="panel active">
+    <div class="stats-row">
+      <div class="stat"><div class="stat-num" id="s-reports">24</div><div class="stat-lbl">Reports today</div></div>
+      <div class="stat"><div class="stat-num" id="s-safe">18</div><div class="stat-lbl">Safe zones</div></div>
+      <div class="stat"><div class="stat-num" id="s-sos">3</div><div class="stat-lbl">Active SOS</div></div>
+    </div>
+    <div class="map-wrap" id="mapWrap">
+      <div class="map-label">Mumbai · Live Danger Zones</div>
+      <div id="realMap"></div>
+    </div>
+    <div class="legend">
+      <span><span class="dot" style="background:#E24B4A;"></span>High risk</span>
+      <span><span class="dot" style="background:#EF9F27;"></span>Medium risk</span>
+      <span><span class="dot" style="background:#1D9E75;"></span>Safe zone</span>
+    </div>
+  </div>
+
+  <!-- REPORT PANEL -->
+  <div id="tab-report" class="panel">
+    <div class="section-title">Report Unsafe Area</div>
+    <div class="field-group">
+      <label class="field-label">Area / Location name</label>
+      <input type="text" id="loc-name" placeholder="e.g. Andheri West, Near Station" />
+    </div>
+    <div class="field-group">
+      <label class="field-label">Type of incident</label>
+      <select id="inc-type">
+        <option value="">Select type...</option>
+        <option>Harassment / Stalking</option>
+        <option>Poor lighting / No surveillance</option>
+        <option>Unsafe transport stop</option>
+        <option>Crowd / Mob situation</option>
+        <option>Other</option>
+      </select>
+    </div>
+    <div class="field-group">
+      <label class="field-label">Severity</label>
+      <div class="severity-grid">
+        <div class="sev-btn low"  onclick="setSev(this,'low')">Low</div>
+        <div class="sev-btn med"  onclick="setSev(this,'med')">Medium</div>
+        <div class="sev-btn high" onclick="setSev(this,'high')">High</div>
+      </div>
+    </div>
+    <div class="field-group">
+      <label class="field-label">Description (optional)</label>
+      <textarea id="desc" placeholder="Briefly describe what happened or why this area feels unsafe..."></textarea>
+    </div>
+    <button class="submit-btn" onclick="submitReport()">Submit Report</button>
+    <div class="success-msg" id="success-msg">
+      Report submitted! The heatmap has been updated. Thank you for keeping the community safe. 🗺️
+    </div>
+  </div>
+
+  <!-- SOS PANEL -->
+  <div id="tab-sos" class="panel">
+    <div class="sos-wrap">
+      <div class="sos-ring">
+        <button class="sos-btn" onclick="triggerSOS()">SOS</button>
+      </div>
+      <p class="sos-tagline">Press to send an emergency alert to your contacts &amp; nearby responders</p>
+    </div>
+    <div class="contacts-title">Emergency Contacts</div>
+    <div class="contacts">
+      <div class="contact-card">
+        <div class="contact-avatar">MA</div>
+        <div>
+          <div class="contact-name">Mom (Anjali)</div>
+          <div class="contact-role">Trusted contact · +91 98xxx xxxxx</div>
+        </div>
+        <button class="call-btn" onclick="openCall('Mom (Anjali)', '+91 98xxx xxxxx', 'MA', false)">Call</button>
+      </div>
+      <div class="contact-card">
+        <div class="contact-avatar">RK</div>
+        <div>
+          <div class="contact-name">Rahul K.</div>
+          <div class="contact-role">Emergency contact · +91 87xxx xxxxx</div>
+        </div>
+        <button class="call-btn" onclick="openCall('Rahul K.', '+91 87xxx xxxxx', 'RK', false)">Call</button>
+      </div>
+      <div class="contact-card">
+        <div class="contact-avatar" style="background:#FCEBEB;color:#A32D2D;">100</div>
+        <div>
+          <div class="contact-name">Mumbai Police</div>
+          <div class="contact-role">Emergency · Dial 100</div>
+        </div>
+        <button class="call-btn police" onclick="openCall('Mumbai Police', '100', '🚔', true)">Call</button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- TOAST -->
+<div class="alert-toast" id="alertToast"></div>
+
+<!-- CALL OVERLAY -->
+<div class="call-overlay" id="callOverlay">
+  <div class="call-card">
+    <div class="call-status" id="callStatus">Connecting<span class="call-connecting-dots"></span></div>
+    <div class="call-name" id="callName">—</div>
+    <div class="call-number" id="callNumber">—</div>
+    <div class="call-avatar-ring">
+      <div class="call-avatar-inner" id="callInitials">—</div>
+    </div>
+    <div class="call-timer" id="callTimer">00:00</div>
+    <div class="call-actions">
+      <button class="call-action-btn mute" id="muteBtn" onclick="toggleMute()">
+        <span class="call-action-icon" id="muteIcon">🎙️</span>
+        <span id="muteLabel">Mute</span>
+      </button>
+      <button class="call-action-btn end" onclick="endCall()">
+        <span class="call-action-icon">📵</span>
+        <span>End</span>
+      </button>
+      <button class="call-action-btn speaker" id="speakerBtn" onclick="toggleSpeaker()">
+        <span class="call-action-icon" id="speakerIcon">🔈</span>
+        <span id="speakerLabel">Speaker</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ─── REAL MAP SETUP ────────────────────────────────────────────────────────
+const map = L.map('realMap', { zoomControl: true, attributionControl: false }).setView([19.076, 72.877], 12);
+L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+  maxZoom: 19,
+  subdomains: 'abcd'
+}).addTo(map);
+
+// Seed danger spots around Mumbai (lat/lng) with realistic report counts
+const SEED_ZONES = [
+  { lat: 19.119, lng: 72.848, sev: 'high', label: 'Andheri West',  count: 14 },
+  { lat: 19.059, lng: 72.835, sev: 'high', label: 'Dharavi',       count: 21 },
+  { lat: 19.044, lng: 72.857, sev: 'med',  label: 'Sion',          count: 6  },
+  { lat: 19.137, lng: 72.921, sev: 'high', label: 'Kurla',         count: 18 },
+  { lat: 18.994, lng: 72.835, sev: 'med',  label: 'Worli',         count: 5  },
+  { lat: 19.076, lng: 72.877, sev: 'high', label: 'Bandra East',   count: 11 },
+  { lat: 19.202, lng: 72.970, sev: 'med',  label: 'Mulund',        count: 4  },
+  { lat: 19.175, lng: 72.940, sev: 'low',  label: 'Powai',         count: 2  },
+  { lat: 18.964, lng: 72.819, sev: 'low',  label: 'Cuffe Parade',  count: 1  },
+  { lat: 19.027, lng: 72.858, sev: 'med',  label: 'Matunga',       count: 7  },
+  { lat: 19.095, lng: 72.895, sev: 'high', label: 'Ghatkopar',     count: 9  },
+  { lat: 18.980, lng: 72.830, sev: 'low',  label: 'Prabhadevi',    count: 3  },
+];
+
+const SEV_COLOR = { high: '#E24B4A', med: '#EF9F27', low: '#1D9E75' };
+const SEV_RADIUS = { high: 500, med: 380, low: 260 };
+
+// Registry: key = "lat,lng" rounded to 3dp → { circle, zone }
+const zoneRegistry = {};
+
+function popupHTML(zone) {
+  const c = zone.count;
+  const person = c === 1 ? 'person' : 'people';
+  const bar = Math.min(c, 20); // cap bar at 20
+  const pct = Math.round((bar / 20) * 100);
+  return `
+    <div style="font-family:'DM Sans',sans-serif;min-width:160px;">
+      <b style="font-size:14px;">${zone.label || 'Reported Zone'}</b><br>
+      <span style="color:${SEV_COLOR[zone.sev]};font-weight:600;font-size:12px;">
+        ${zone.sev.toUpperCase()} RISK
+      </span>
+      <div style="margin:8px 0 4px;font-size:12px;color:#444;">
+        👥 Reported by <b>${c}</b> ${person}
+      </div>
+      <div style="background:#eee;border-radius:4px;height:6px;overflow:hidden;">
+        <div style="width:${pct}%;height:100%;background:${SEV_COLOR[zone.sev]};border-radius:4px;transition:width 0.4s;"></div>
+      </div>
+      <div style="font-size:10px;color:#999;margin-top:3px;">${c < 5 ? 'Low confidence' : c < 10 ? 'Moderate confidence' : 'High confidence'}</div>
+    </div>`;
+}
+
+function zoneKey(lat, lng) {
+  return `${parseFloat(lat).toFixed(3)},${parseFloat(lng).toFixed(3)}`;
+}
+
+function addZoneToMap(zone) {
+  const key = zoneKey(zone.lat, zone.lng);
+  zone.count = zone.count || 1;
+
+  if (zoneRegistry[key]) {
+    // Existing zone — just bump the count and refresh popup
+    const entry = zoneRegistry[key];
+    entry.zone.count++;
+    entry.circle.setPopupContent(popupHTML(entry.zone));
+    // Briefly flash the circle
+    entry.circle.setStyle({ fillOpacity: 0.7 });
+    setTimeout(() => entry.circle.setStyle({ fillOpacity: 0.35 }), 600);
+    return;
+  }
+
+  const c = L.circle([zone.lat, zone.lng], {
+    color: SEV_COLOR[zone.sev],
+    fillColor: SEV_COLOR[zone.sev],
+    fillOpacity: 0.35,
+    radius: SEV_RADIUS[zone.sev],
+    weight: 1.5,
+    opacity: 0.7
+  }).addTo(map).bindPopup(popupHTML(zone));
+
+  zoneRegistry[key] = { circle: c, zone };
+}
+
+SEED_ZONES.forEach(addZoneToMap);
+
+// Known Mumbai area coordinates for report placement
+const AREA_COORDS_UNUSED = {
+  'andheri':   [19.119, 72.848],
+  'bandra':    [19.054, 72.840],
+  'dharavi':   [19.059, 72.835],
+  'kurla':     [19.073, 72.879],
+  'dadar':     [19.018, 72.843],
+  'sion':      [19.044, 72.857],
+  'worli':     [18.994, 72.835],
+  'ghatkopar': [19.087, 72.911],
+  'powai':     [19.121, 72.906],
+  'mulund':    [19.172, 72.955],
+  'matunga':   [19.027, 72.858],
+  'chembur':   [19.056, 72.899],
+  'thane':     [19.218, 72.978],
+  'borivali':  [19.229, 72.855],
+  'malad':     [19.187, 72.848],
+  'goregaon':  [19.162, 72.849],
+  'jogeshwari':[19.138, 72.849],
+  'vileparle': [19.100, 72.849],
+  'santacruz': [19.083, 72.848],
+  'khar':      [19.069, 72.840],
+  'colaba':    [18.908, 72.814],
+  'fort':      [18.934, 72.834],
+  'cst':       [18.940, 72.835],
+  'churchgate':[18.932, 72.827],
+  'lower parel':[18.993, 72.826],
+  'station':   [19.076, 72.877],
+};
+
+// Geocode any location name using Nominatim (OSM) — no API key needed
+async function getCoordForLocation(locName) {
+  try {
+    const query = encodeURIComponent(locName + ', Maharashtra, India');
+    const res = await fetch('https://nominatim.openstreetmap.org/search?q=' + query + '&format=json&limit=1', {
+      headers: { 'Accept-Language': 'en' }
+    });
+    const data = await res.json();
+    if (data && data.length > 0) {
+      return [parseFloat(data[0].lat), parseFloat(data[0].lon)];
+    }
+  } catch(e) {}
+  // Fallback: scatter around Mumbai
+  return [
+    19.076 + (Math.random() - 0.5) * 0.18,
+    72.877 + (Math.random() - 0.5) * 0.18
+  ];
+}
+
+// ─── TABS ──────────────────────────────────────────────────────────────────
+function switchTab(name) {
+  document.querySelectorAll('.tab').forEach((t, i) => {
+    t.classList.toggle('active', ['map','report','sos'][i] === name);
+  });
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  if (name === 'map') setTimeout(() => map.invalidateSize(), 100);
+}
+
+// ─── SEVERITY ──────────────────────────────────────────────────────────────
+let selSev = '';
+function setSev(el, v) {
+  document.querySelectorAll('.sev-btn').forEach(b => b.classList.remove('sel'));
+  el.classList.add('sel'); selSev = v;
+}
+
+// ─── SUBMIT REPORT → GEOCODE → ADD SPOT TO REAL MAP ───────────────────────
+async function submitReport() {
+  const loc = document.getElementById('loc-name').value.trim();
+  const type = document.getElementById('inc-type').value;
+  if (!loc || !type || !selSev) { alert('Please fill all fields and select a severity level.'); return; }
+
+  const btn = document.querySelector('.submit-btn');
+  btn.textContent = '📍 Locating...';
+  btn.disabled = true;
+
+  const [lat, lng] = await getCoordForLocation(loc);
+  addZoneToMap({ lat, lng, sev: selSev, label: loc });
+  map.flyTo([lat, lng], 15, { duration: 1.2 });
+
+  // Open popup on the zone after map flies there so user sees updated count
+  setTimeout(() => {
+    const key = zoneKey(lat, lng);
+    if (zoneRegistry[key]) zoneRegistry[key].circle.openPopup();
+  }, 1400);
+
+  document.getElementById('s-reports').textContent = parseInt(document.getElementById('s-reports').textContent) + 1;
+  document.getElementById('success-msg').style.display = 'block';
+  document.getElementById('loc-name').value = '';
+  document.getElementById('inc-type').value = '';
+  document.getElementById('desc').value = '';
+  document.querySelectorAll('.sev-btn').forEach(b => b.classList.remove('sel'));
+  selSev = '';
+  btn.textContent = 'Submit Report';
+  btn.disabled = false;
+  setTimeout(() => document.getElementById('success-msg').style.display = 'none', 4000);
+}
+
+// ─── SOS ───────────────────────────────────────────────────────────────────
+function triggerSOS() {
+  document.getElementById('s-sos').textContent = parseInt(document.getElementById('s-sos').textContent) + 1;
+  showToast('🚨 SOS Alert Sent! Help is on the way.', '#E24B4A');
+  // Auto-open call to Police after 1.2s
+  setTimeout(() => openCall('Mumbai Police', '100', '🚔', true), 1200);
+}
+
+// ─── CALL OVERLAY ──────────────────────────────────────────────────────────
+let callInterval = null;
+let callSeconds = 0;
+let muted = false;
+let speaker = false;
+let connecting = true;
+
+function openCall(name, number, initials, isPolice) {
+  document.getElementById('callName').textContent = name;
+  document.getElementById('callNumber').textContent = number;
+  document.getElementById('callInitials').textContent = initials;
+  document.getElementById('callStatus').innerHTML = 'Connecting<span class="call-connecting-dots"></span>';
+  document.getElementById('callTimer').textContent = '00:00';
+  muted = false; speaker = false; connecting = true;
+  document.getElementById('muteIcon').textContent = '🎙️';
+  document.getElementById('muteLabel').textContent = 'Mute';
+  document.getElementById('speakerIcon').textContent = '🔈';
+  document.getElementById('speakerLabel').textContent = 'Speaker';
+  document.getElementById('callOverlay').classList.add('show');
+
+  callSeconds = 0;
+  clearInterval(callInterval);
+
+  // Simulate connecting → active after 2s
+  setTimeout(() => {
+    if (!document.getElementById('callOverlay').classList.contains('show')) return;
+    document.getElementById('callStatus').textContent = 'Active Call';
+    connecting = false;
+    callInterval = setInterval(() => {
+      callSeconds++;
+      const m = String(Math.floor(callSeconds / 60)).padStart(2, '0');
+      const s = String(callSeconds % 60).padStart(2, '0');
+      document.getElementById('callTimer').textContent = m + ':' + s;
+    }, 1000);
+    // Speak greeting after a natural 1s pause
+    setTimeout(() => speakGreeting(), 1000);
+  }, 2000);
+}
+
+function speakGreeting() {
+  if (!window.speechSynthesis) return;
+  window.speechSynthesis.cancel(); // stop any previous
+  const msg = new SpeechSynthesisUtterance(
+    "Hello? Are you in trouble? Please stay calm. Help is on the way. Press end call if you are safe."
+  );
+  msg.rate = 0.92;
+  msg.pitch = 1.05;
+  msg.volume = 1;
+  // Pick a female English voice if available
+  const voices = window.speechSynthesis.getVoices();
+  const female = voices.find(v =>
+    v.lang.startsWith('en') && /female|woman|zira|samantha|karen|moira|tessa|victoria/i.test(v.name)
+  ) || voices.find(v => v.lang.startsWith('en')) || null;
+  if (female) msg.voice = female;
+  window.speechSynthesis.speak(msg);
+}
+
+function endCall() {
+  clearInterval(callInterval);
+  window.speechSynthesis && window.speechSynthesis.cancel();
+  document.getElementById('callOverlay').classList.remove('show');
+}
+
+function toggleMute() {
+  muted = !muted;
+  document.getElementById('muteIcon').textContent = muted ? '🔇' : '🎙️';
+  document.getElementById('muteLabel').textContent = muted ? 'Unmute' : 'Mute';
+  document.getElementById('muteBtn').style.background = muted ? 'rgba(226,75,74,0.4)' : 'rgba(255,255,255,0.15)';
+  if (window.speechSynthesis) {
+    muted ? window.speechSynthesis.pause() : window.speechSynthesis.resume();
+  }
+}
+
+function toggleSpeaker() {
+  speaker = !speaker;
+  document.getElementById('speakerIcon').textContent = speaker ? '🔊' : '🔈';
+  document.getElementById('speakerLabel').textContent = speaker ? 'Speaker On' : 'Speaker';
+  document.getElementById('speakerBtn').style.background = speaker ? 'rgba(29,158,117,0.5)' : 'rgba(255,255,255,0.15)';
+}
+
+// ─── TOAST ─────────────────────────────────────────────────────────────────
+function showToast(msg, bg) {
+  const t = document.getElementById('alertToast');
+  t.textContent = msg; t.style.background = bg; t.style.display = 'block';
+  setTimeout(() => t.style.display = 'none', 3000);
+}
+</script>
+</body>
+</html>
